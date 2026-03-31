@@ -1,0 +1,125 @@
+using System;
+using System.Diagnostics;
+using System.Threading;
+using System.Device.Gpio;
+using nanoFramework.Bluetooth.Hid;
+using nanoFramework.Bluetooth.Hid.Devices;
+
+namespace BleMediaController
+{
+    public class Program
+    {
+        public static void Main()
+        {
+            Debug.WriteLine("Starting BLE Media Controller...");
+
+            var keyboard = new Keyboard(
+                deviceName: "ESP32 Media Controller",
+                deviceInfo: new DeviceInformation("ESP32", "MEDIA", "1.0", "01", "01", "01"),
+                protocolMode: ProtocolMode.Report,
+                plugAndPlayElements: new PnpElements(0x02, 0xE502, 0xA111, 0x210));
+
+            keyboard.Initialize();
+            keyboard.Advertise();
+
+            var gpio = new GpioController();
+
+            int playPausePin = 0;
+            int volumeUpPin = 2;
+            int volumeDownPin = 4;
+            int nextTrackPin = 5;
+            int prevTrackPin = 6;
+
+            gpio.OpenPin(playPausePin, PinMode.InputPullUp);
+            gpio.OpenPin(volumeUpPin, PinMode.InputPullUp);
+            gpio.OpenPin(volumeDownPin, PinMode.InputPullUp);
+            gpio.OpenPin(nextTrackPin, PinMode.InputPullUp);
+            gpio.OpenPin(prevTrackPin, PinMode.InputPullUp);
+
+            bool[] lastButtonState = new bool[5];
+
+            Debug.WriteLine("=== BLE Media Controller Ready ===");
+            Debug.WriteLine("GPIO 0: Play/Pause (Space)");
+            Debug.WriteLine("GPIO 2: Volume Up (Ctrl+Up)");
+            Debug.WriteLine("GPIO 4: Volume Down (Ctrl+Down)");
+            Debug.WriteLine("GPIO 5: Next Track (Ctrl+Right)");
+            Debug.WriteLine("GPIO 6: Previous Track (Ctrl+Left)");
+            Debug.WriteLine("Connect to 'ESP32 Media Controller' via Bluetooth");
+
+            while (true)
+            {
+                CheckButton(gpio, playPausePin, 0, lastButtonState, keyboard, "Play/Pause", () => {
+                    // ПРОБЕЛ - работает в YouTube, Spotify, большинстве плееров
+                    SendKeySequence(keyboard, " ");
+                });
+
+                CheckButton(gpio, volumeUpPin, 1, lastButtonState, keyboard, "Volume Up", () => {
+                    // CTRL + UP - увеличение громкости во многих приложениях
+                    SendKeySequence(keyboard, "{{UP}}");
+                });
+
+                CheckButton(gpio, volumeDownPin, 2, lastButtonState, keyboard, "Volume Down", () => {
+                    // CTRL + DOWN - уменьшение громкости
+                    SendKeySequence(keyboard, "{{DOWN}}");
+                });
+
+                CheckButton(gpio, nextTrackPin, 3, lastButtonState, keyboard, "Next Track", () => {
+                    // CTRL + RIGHT - следующий трек
+                    SendKeySequence(keyboard, "{{RIGHT}}");
+                });
+
+                CheckButton(gpio, prevTrackPin, 4, lastButtonState, keyboard, "Previous Track", () => {
+                    // CTRL + LEFT - предыдущий трек
+                    SendKeySequence(keyboard, "{{LEFT}}");
+                });
+
+                Thread.Sleep(50);
+            }
+        }
+
+        private static void CheckButton(GpioController gpio, int pin, int index,
+                                      bool[] lastState, Keyboard keyboard,
+                                      string buttonName, Action sendAction)
+        {
+            bool buttonNow = gpio.Read(pin) == PinValue.Low;
+
+            if (buttonNow && !lastState[index])
+            {
+                Thread.Sleep(20);
+                buttonNow = gpio.Read(pin) == PinValue.Low;
+
+                if (buttonNow && keyboard.IsConnected)
+                {
+                    Debug.WriteLine($"🎵 {buttonName} pressed");
+                    try
+                    {
+                        sendAction();
+                    }
+                    catch (Exception ex)
+                    {
+                        Debug.WriteLine($"Error: {ex.Message}");
+                    }
+                }
+                else if (buttonNow && !keyboard.IsConnected)
+                {
+                    Debug.WriteLine($"⚠️ {buttonName} pressed but no BLE connection");
+                }
+            }
+
+            lastState[index] = buttonNow;
+        }
+
+        private static void SendKeySequence(Keyboard keyboard, string sequence)
+        {
+            try
+            {
+                KeyboardUtilities.TypeText(keyboard, sequence);
+                Debug.WriteLine($"📤 Sent: {sequence}");
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"❌ Send error: {ex.Message}");
+            }
+        }
+    }
+}

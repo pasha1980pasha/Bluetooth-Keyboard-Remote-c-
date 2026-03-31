@@ -1,0 +1,99 @@
+using System;
+using System.Diagnostics;
+using System.Threading;
+using System.Device.Gpio;
+using nanoFramework.Bluetooth.Hid;
+using nanoFramework.Bluetooth.Hid.Devices;
+
+namespace BleMediaController
+{
+    public class Program
+    {
+        public static void Main()
+        {
+            Debug.WriteLine("🎵 BLE Media Controller for Mobile Apps");
+
+            var keyboard = new Keyboard(
+                deviceName: "ESP32 Media Controller",
+                deviceInfo: new DeviceInformation("ESP32", "MEDIA", "1.0", "01", "01", "01"),
+                protocolMode: ProtocolMode.Report,
+                plugAndPlayElements: new PnpElements(0x02, 0xE502, 0xA111, 0x210));
+
+            keyboard.Initialize();
+            keyboard.Advertise();
+
+            var gpio = new GpioController();
+            int buttonPin = 0;
+            gpio.OpenPin(buttonPin, PinMode.InputPullUp);
+
+            bool lastState = false;
+            int testCase = 0;
+
+            Debug.WriteLine("📱 Test with VLC/MX Player apps - Press GPIO 0");
+
+            while (true)
+            {
+                bool currentState = gpio.Read(buttonPin) == PinValue.Low;
+
+                if (currentState && !lastState)
+                {
+                    testCase++;
+                    if (keyboard.IsConnected)
+                    {
+                        Debug.WriteLine($"🎮 Test #{testCase}");
+                        TestMediaApps(keyboard, testCase);
+                    }
+                }
+
+                lastState = currentState;
+                Thread.Sleep(100);
+            }
+        }
+
+        private static void TestMediaApps(Keyboard keyboard, int testCase)
+        {
+            try
+            {
+                switch (testCase % 8)
+                {
+                    case 0:
+                        KeyboardUtilities.TypeText(keyboard, " "); // Пробел - универсальный
+                        Debug.WriteLine("📤 Sent: SPACE (Play/Pause)");
+                        break;
+                    case 1:
+                        KeyboardUtilities.TypeText(keyboard, "{{UP}}"); // Громкость+
+                        Debug.WriteLine("📤 Sent: UP ARROW (Volume+)");
+                        break;
+                    case 2:
+                        KeyboardUtilities.TypeText(keyboard, "{{DOWN}}"); // Громкость-
+                        Debug.WriteLine("📤 Sent: DOWN ARROW (Volume-)");
+                        break;
+                    case 3:
+                        KeyboardUtilities.TypeText(keyboard, "{{RIGHT}}"); // Вперед
+                        Debug.WriteLine("📤 Sent: RIGHT ARROW (Next/Forward)");
+                        break;
+                    case 4:
+                        KeyboardUtilities.TypeText(keyboard, "{{LEFT}}"); // Назад
+                        Debug.WriteLine("📤 Sent: LEFT ARROW (Previous/Rewind)");
+                        break;
+                    case 5:
+                        KeyboardUtilities.TypeText(keyboard, "m"); // Mute
+                        Debug.WriteLine("📤 Sent: M (Mute)");
+                        break;
+                    case 6:
+                        KeyboardUtilities.TypeText(keyboard, "f"); // Fullscreen
+                        Debug.WriteLine("📤 Sent: F (Fullscreen)");
+                        break;
+                    case 7:
+                        KeyboardUtilities.TypeText(keyboard, "{{ESCAPE}}"); // Exit
+                        Debug.WriteLine("📤 Sent: ESC (Exit)");
+                        break;
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"❌ Error: {ex.Message}");
+            }
+        }
+    }
+}

@@ -1,0 +1,195 @@
+using System;
+using System.Diagnostics;
+using System.Threading;
+using System.Device.Gpio;
+using nanoFramework.Bluetooth.Hid;
+using nanoFramework.Bluetooth.Hid.Devices;
+
+namespace UniversalMediaController
+{
+    public class Program
+    {
+        public static void Main()
+        {
+            Debug.WriteLine("🎵 Universal BLE Media Controller Starting...");
+
+            var keyboard = new Keyboard(
+                deviceName: "Universal Media Remote",
+                deviceInfo: new DeviceInformation("ESP32", "MEDIA", "2.0", "01", "01", "01"),
+                protocolMode: ProtocolMode.Report,
+                plugAndPlayElements: new PnpElements(0x02, 0xE502, 0xA111, 0x210));
+
+            keyboard.Initialize();
+            keyboard.Advertise();
+
+            // Настройка кнопок
+            var gpio = new GpioController();
+            int[] buttonPins = { 0, 2, 4, 5, 6, 7 }; // Play, Vol+, Vol-, Next, Prev, Mute
+            bool[] lastStates = new bool[buttonPins.Length];
+
+            foreach (int pin in buttonPins)
+            {
+                gpio.OpenPin(pin, PinMode.InputPullUp);
+            }
+
+            Debug.WriteLine("✅ Universal Media Ready!");
+            Debug.WriteLine("GPIO 0: Play/Pause");
+            Debug.WriteLine("GPIO 2: Volume Up");
+            Debug.WriteLine("GPIO 4: Volume Down");
+            Debug.WriteLine("GPIO 5: Next Track");
+            Debug.WriteLine("GPIO 6: Previous Track");
+            Debug.WriteLine("GPIO 7: Mute");
+
+            while (true)
+            {
+                CheckUniversalButtons(gpio, buttonPins, lastStates, keyboard);
+                Thread.Sleep(50);
+            }
+        }
+
+        private static void CheckUniversalButtons(GpioController gpio, int[] pins, bool[] lastStates, Keyboard keyboard)
+        {
+            for (int i = 0; i < pins.Length; i++)
+            {
+                bool currentState = gpio.Read(pins[i]) == PinValue.Low;
+
+                if (currentState && !lastStates[i])
+                {
+                    Thread.Sleep(20);
+                    currentState = gpio.Read(pins[i]) == PinValue.Low;
+
+                    if (currentState && keyboard.IsConnected)
+                    {
+                        SendUniversalCommand(keyboard, i);
+                    }
+                }
+                lastStates[i] = currentState;
+            }
+        }
+
+        private static void SendUniversalCommand(Keyboard keyboard, int buttonIndex)
+        {
+            try
+            {
+                switch (buttonIndex)
+                {
+                    case 0: // Play/Pause
+                        SendMultiPlatformPlayPause(keyboard);
+                        break;
+                    case 1: // Volume Up
+                        SendMultiPlatformVolumeUp(keyboard);
+                        break;
+                    case 2: // Volume Down
+                        SendMultiPlatformVolumeDown(keyboard);
+                        break;
+                    case 3: // Next Track
+                        SendMultiPlatformNextTrack(keyboard);
+                        break;
+                    case 4: // Previous Track
+                        SendMultiPlatformPrevTrack(keyboard);
+                        break;
+                    case 5: // Mute
+                        SendMultiPlatformMute(keyboard);
+                        break;
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"❌ Error: {ex.Message}");
+            }
+        }
+
+        // Универсальные методы для разных платформ
+        private static void SendMultiPlatformPlayPause(Keyboard keyboard)
+        {
+            Debug.WriteLine("📤 Sending: Play/Pause");
+
+            // 1. Пробел (универсальный для большинства плееров)
+            KeyboardUtilities.TypeText(keyboard, " ");
+
+            // 2. Media Play/Pause код (если система поддерживает)
+            Thread.Sleep(100);
+            KeyboardUtilities.TypeText(keyboard, "{{MEDIA_PLAY_PAUSE}}");
+
+            Debug.WriteLine("✅ Sent Play/Pause command");
+        }
+
+        private static void SendMultiPlatformVolumeUp(Keyboard keyboard)
+        {
+            Debug.WriteLine("📤 Sending: Volume Up");
+
+            // 1. Ctrl+Up (Windows/Linux)
+            KeyboardUtilities.TypeText(keyboard, "{{UP}}");
+
+            // 2. + символ (универсальный)
+            Thread.Sleep(100);
+            KeyboardUtilities.TypeText(keyboard, "+");
+
+            Debug.WriteLine("✅ Sent Volume Up command");
+        }
+
+        private static void SendMultiPlatformVolumeDown(Keyboard keyboard)
+        {
+            Debug.WriteLine("📤 Sending: Volume Down");
+
+            // 1. Ctrl+Down (Windows/Linux)
+            KeyboardUtilities.TypeText(keyboard, "{{DOWN}}");
+
+            // 2. - символ (универсальный)
+            Thread.Sleep(100);
+            KeyboardUtilities.TypeText(keyboard, "-");
+
+            Debug.WriteLine("✅ Sent Volume Down command");
+        }
+
+        private static void SendMultiPlatformNextTrack(Keyboard keyboard)
+        {
+            Debug.WriteLine("📤 Sending: Next Track");
+
+            // 1. Ctrl+Right (универсальный)
+            KeyboardUtilities.TypeText(keyboard, "{{RIGHT}}");
+
+            // 2. N (Spotify, YouTube в браузере)
+            Thread.Sleep(100);
+            KeyboardUtilities.TypeText(keyboard, "N");
+
+            // 3. Media Next код
+            Thread.Sleep(100);
+            KeyboardUtilities.TypeText(keyboard, "{{MEDIA_NEXT}}");
+
+            Debug.WriteLine("✅ Sent Next Track command");
+        }
+
+        private static void SendMultiPlatformPrevTrack(Keyboard keyboard)
+        {
+            Debug.WriteLine("📤 Sending: Previous Track");
+
+            // 1. Ctrl+Left (универсальный)
+            KeyboardUtilities.TypeText(keyboard, "{{LEFT}}");
+
+            // 2. P (Spotify, YouTube в браузере)
+            Thread.Sleep(100);
+            KeyboardUtilities.TypeText(keyboard, "P");
+
+            // 3. Media Previous код
+            Thread.Sleep(100);
+            KeyboardUtilities.TypeText(keyboard, "{{MEDIA_PREVIOUS}}");
+
+            Debug.WriteLine("✅ Sent Previous Track command");
+        }
+
+        private static void SendMultiPlatformMute(Keyboard keyboard)
+        {
+            Debug.WriteLine("📤 Sending: Mute");
+
+            // 1. M (универсальный для плееров)
+            KeyboardUtilities.TypeText(keyboard, "M");
+
+            // 2. Ctrl+M (некоторые системы)
+            Thread.Sleep(100);
+            KeyboardUtilities.TypeText(keyboard, "{{MEDIA_MUTE}}");
+
+            Debug.WriteLine("✅ Sent Mute command");
+        }
+    }
+}

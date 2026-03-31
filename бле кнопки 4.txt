@@ -1,0 +1,91 @@
+using System;
+using System.Diagnostics;
+using System.Threading;
+using System.Device.Gpio;
+using nanoFramework.Bluetooth.Hid;
+using nanoFramework.Bluetooth.Hid.Devices;
+
+namespace BleMediaController
+{
+    public class Program
+    {
+        public static void Main()
+        {
+            Debug.WriteLine("🎵 BLE Media Controller for Phone Started");
+
+            var keyboard = new Keyboard(
+                deviceName: "ESP32 Media Controller",
+                deviceInfo: new DeviceInformation("ESP32", "MEDIA", "1.0", "01", "01", "01"),
+                protocolMode: ProtocolMode.Report,
+                plugAndPlayElements: new PnpElements(0x02, 0xE502, 0xA111, 0x210));
+
+            keyboard.Initialize();
+            keyboard.Advertise();
+
+            var gpio = new GpioController();
+            int buttonPin = 0;
+            gpio.OpenPin(buttonPin, PinMode.InputPullUp);
+
+            bool lastState = false;
+            int testCase = 0;
+
+            Debug.WriteLine("📱 Testing YouTube on Phone - Press GPIO 0");
+
+            while (true)
+            {
+                bool currentState = gpio.Read(buttonPin) == PinValue.Low;
+
+                if (currentState && !lastState)
+                {
+                    testCase++;
+                    if (keyboard.IsConnected)
+                    {
+                        Debug.WriteLine($"🎮 Testing key #{testCase}");
+                        TestDifferentKeys(keyboard, testCase);
+                    }
+                }
+
+                lastState = currentState;
+                Thread.Sleep(100);
+            }
+        }
+
+        private static void TestDifferentKeys(Keyboard keyboard, int testCase)
+        {
+            try
+            {
+                switch (testCase % 6) // Цикл из 6 тестов
+                {
+                    case 0:
+                        KeyboardUtilities.TypeText(keyboard, " "); // Пробел
+                        Debug.WriteLine("📤 Sent: SPACE");
+                        break;
+                    case 1:
+                        KeyboardUtilities.TypeText(keyboard, "k"); // K - Play/Pause в YouTube
+                        Debug.WriteLine("📤 Sent: K");
+                        break;
+                    case 2:
+                        KeyboardUtilities.TypeText(keyboard, "{{LEFT}}"); // Стрелка влево
+                        Debug.WriteLine("📤 Sent: LEFT ARROW");
+                        break;
+                    case 3:
+                        KeyboardUtilities.TypeText(keyboard, "{{RIGHT}}"); // Стрелка вправо
+                        Debug.WriteLine("📤 Sent: RIGHT ARROW");
+                        break;
+                    case 4:
+                        KeyboardUtilities.TypeText(keyboard, "{{UP}}"); // Стрелка вверх
+                        Debug.WriteLine("📤 Sent: UP ARROW");
+                        break;
+                    case 5:
+                        KeyboardUtilities.TypeText(keyboard, "{{DOWN}}"); // Стрелка вниз
+                        Debug.WriteLine("📤 Sent: DOWN ARROW");
+                        break;
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"❌ Error: {ex.Message}");
+            }
+        }
+    }
+}

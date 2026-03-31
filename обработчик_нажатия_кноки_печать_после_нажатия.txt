@@ -1,0 +1,62 @@
+using System;
+using System.Diagnostics;
+using System.Threading;
+using System.Device.Gpio;
+using nanoFramework.Bluetooth.Hid;
+using nanoFramework.Bluetooth.Hid.Devices;
+
+namespace BleKeyboardNew
+{
+    public class Program
+    {
+        public static void Main()
+        {
+            Debug.WriteLine("Starting BLE Keyboard with Button...");
+
+            // BLE keyboard setup
+            var keyboard = new Keyboard(
+                deviceName: "ESP32 Keyboard",
+                deviceInfo: new DeviceInformation("ESP32", "KBD", "1.0", "01", "01", "01"),
+                protocolMode: ProtocolMode.Report,
+                plugAndPlayElements: new PnpElements(0x02, 0xE502, 0xA111, 0x210));
+
+            keyboard.Initialize();
+            keyboard.Advertise();
+
+            // Button setup on GPIO0
+            var gpio = new GpioController();
+            gpio.OpenPin(0, PinMode.InputPullUp);
+
+            bool typing = false;
+            bool lastButton = false;
+            int counter = 0;
+
+            Debug.WriteLine("Ready! Connect and press button on GPIO0");
+
+            while (true)
+            {
+                counter++;
+
+                // Check button
+                bool buttonNow = gpio.Read(0) == PinValue.Low;
+
+                if (buttonNow && !lastButton)
+                {
+                    typing = !typing;
+                    Debug.WriteLine("Button pressed. Typing: " + typing);
+
+                    if (keyboard.IsConnected && typing)
+                    {
+                        KeyboardUtilities.TypeText(keyboard, "Button pressed! Count: " + counter);
+                        keyboard.Send(Keys.Control.Return);
+                    }
+                }
+
+                lastButton = buttonNow;
+
+                Debug.WriteLine("Counter: " + counter + " | Connected: " + keyboard.IsConnected + " | Typing: " + typing);
+                Thread.Sleep(1000);
+            }
+        }
+    }
+}
